@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Vokabel Trainer</title>
+
+<style>
+body{
+background:#eef2ec;
+font-family:Arial, sans-serif;
+text-align:center;
+margin:0;
+padding:20px;
+color:#2c3e2f;
+}
+
+.card{
+background:#fff;
+border:2px solid #cfd8cc;
+max-width:520px;
+margin:auto;
+padding:22px;
+border-radius:10px;
+}
+
+button{
+padding:10px;
+margin:6px;
+background:#6e8f74;
+color:white;
+border:none;
+border-radius:6px;
+}
+
+.choice{
+display:block;
+background:#edf3ee;
+margin:6px;
+padding:10px;
+border-radius:6px;
+}
+
+input,textarea,select{
+padding:10px;
+margin:6px;
+width:85%;
+border:1px solid #cfd8cc;
+border-radius:6px;
+}
+
+.xpbar{
+width:100%;
+height:14px;
+background:#e4e9e3;
+border-radius:6px;
+margin-top:10px;
+}
+
+.xpfill{
+height:100%;
+background:#7aa884;
+width:0%;
+transition:0.3s;
+}
+
+.small{
+font-size:13px;
+color:#6b756c;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+<h2>Vokabel Trainer</h2>
+
+<div id="menu">
+<button onclick="startGame()">Start</button>
+<button onclick="showAdd()">Vokabeln verwalten</button>
+<button onclick="showParent()">Elternbereich</button>
+</div>
+
+<div id="game" style="display:none">
+
+<select id="lessonSelect" onchange="changeLesson()"></select>
+
+<h3 id="german"></h3>
+
+<input id="answer" placeholder="Englische Übersetzung eingeben">
+
+<div id="choices"></div>
+
+<button onclick="checkAnswer()">OK</button>
+
+<p id="feedback"></p>
+
+<p>Punkte: <span id="score">0</span></p>
+<p>Level: <span id="level">1</span></p>
+
+<div class="xpbar">
+<div id="xpfill" class="xpfill"></div>
+</div>
+
+<p id="reward" class="small"></p>
+</div>
+
+<div id="add" style="display:none">
+<h3>Neue Vokabel</h3>
+<input id="lesson" placeholder="Lektion z.B. Unit 3">
+<input id="de" placeholder="Deutsch">
+<input id="en" placeholder="Englisch">
+<br>
+<button onclick="addWord()">Speichern</button>
+
+<h3>Import aus Excel</h3>
+<p class="small">Format: Lektion;Deutsch;Englisch</p>
+<textarea id="import" rows="6"></textarea>
+<br>
+<button onclick="importWords()">Importieren</button>
+</div>
+
+<div id="parent" style="display:none">
+<h3>Elternbereich</h3>
+<input id="pin" placeholder="PIN">
+<button onclick="unlock()">OK</button>
+
+<div id="parentData" style="display:none">
+<p>Punkte: <span id="pScore"></span></p>
+<p>Richtig: <span id="pRight"></span></p>
+<p>Falsch: <span id="pWrong"></span></p>
+<button onclick="reset()">Zurücksetzen</button>
+</div>
+</div>
+
+</div>
+
+<script>
+
+let words = JSON.parse(localStorage.getItem("words")) || [
+{lesson:"Unit 1",de:"Hund",en:"dog"},
+{lesson:"Unit 1",de:"Haus",en:"house"}
+];
+
+let score = Number(localStorage.getItem("score")) || 0;
+let right = Number(localStorage.getItem("right")) || 0;
+let wrong = Number(localStorage.getItem("wrong")) || 0;
+
+let currentLesson="Alle";
+let current;
+
+function save(){
+localStorage.setItem("words",JSON.stringify(words));
+localStorage.setItem("score",score);
+localStorage.setItem("right",right);
+localStorage.setItem("wrong",wrong);
+}
+
+function show(id){
+["menu","game","add","parent"].forEach(x=>{
+document.getElementById(x).style.display="none";
+});
+document.getElementById(id).style.display="block";
+}
+
+function startGame(){
+show("game");
+buildLessonList();
+nextWord();
+updateStats();
+}
+
+function buildLessonList(){
+let lessons=["Alle",...new Set(words.map(w=>w.lesson))];
+let sel=document.getElementById("lessonSelect");
+sel.innerHTML="";
+lessons.forEach(l=>{
+let o=document.createElement("option");
+o.value=l;
+o.innerText=l;
+sel.appendChild(o);
+});
+}
+
+function changeLesson(){
+currentLesson=document.getElementById("lessonSelect").value;
+nextWord();
+}
+
+function getFilteredWords(){
+if(currentLesson==="Alle") return words;
+return words.filter(w=>w.lesson===currentLesson);
+}
+
+function nextWord(){
+let list=getFilteredWords();
+if(list.length===0){
+document.getElementById("german").innerText="Keine Vokabeln.";
+return;
+}
+current=list[Math.floor(Math.random()*list.length)];
+document.getElementById("german").innerText=current.de;
+document.getElementById("answer").value="";
+document.getElementById("feedback").innerText="";
+generateChoices(list);
+}
+
+function generateChoices(list){
+let box=document.getElementById("choices");
+box.innerHTML="";
+let opts=[current.en];
+
+while(opts.length<4 && list.length>1){
+let r=list[Math.floor(Math.random()*list.length)].en;
+if(!opts.includes(r))opts.push(r);
+}
+
+opts.sort(()=>Math.random()-0.5);
+
+opts.forEach(o=>{
+let b=document.createElement("button");
+b.className="choice";
+b.innerText=o;
+b.onclick=()=>checkAnswer(o);
+box.appendChild(b);
+});
+}
+
+function checkAnswer(choice){
+let val = choice || document.getElementById("answer").value.trim();
+
+if(val.toLowerCase()===current.en.toLowerCase()){
+score+=50;
+right++;
+document.getElementById("feedback").innerText="Richtig.";
+}else{
+score-=25;
+wrong++;
+document.getElementById("feedback").innerText="Falsch. Lösung: "+current.en;
+}
+
+save();
+updateStats();
+setTimeout(nextWord,700);
+}
+
+function updateStats(){
+let level=Math.max(1,Math.floor(score/500)+1);
+let xp=score%500;
+
+document.getElementById("score").innerText=score;
+document.getElementById("level").innerText=level;
+document.getElementById("xpfill").style.width=(xp/500*100)+"%";
+}
+
+function showAdd(){show("add");}
+
+function addWord(){
+let lesson=document.getElementById("lesson").value || "Allgemein";
+let de=document.getElementById("de").value;
+let en=document.getElementById("en").value;
+if(!de||!en)return;
+words.push({lesson,de,en});
+save();
+}
+
+function importWords(){
+let lines=document.getElementById("import").value.split("\n");
+lines.forEach(l=>{
+let p=l.split(";");
+if(p.length===3){
+words.push({lesson:p[0],de:p[1],en:p[2]});
+}
+});
+save();
+}
+
+function showParent(){show("parent");}
+
+function unlock(){
+if(document.getElementById("pin").value==="1234"){
+document.getElementById("parentData").style.display="block";
+document.getElementById("pScore").innerText=score;
+document.getElementById("pRight").innerText=right;
+document.getElementById("pWrong").innerText=wrong;
+}
+}
+
+function reset(){
+localStorage.clear();
+location.reload();
+}
+
+</script>
+</body>
+</html>
